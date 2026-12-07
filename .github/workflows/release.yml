@@ -1,0 +1,103 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: [v.mod]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  V_REF: master
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      release: ${{ steps.ver.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - id: ver
+        run: |
+          VERSION=$(grep -oP "version:\s*'\K[^']+" v.mod)
+          [ -n "$VERSION" ] || { echo "no version in v.mod"; exit 1; }
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "Tag v$VERSION already exists; nothing to release."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest,    name: linux-x86_64,  cflags: "-march=x86-64-v2" }
+          - { os: ubuntu-24.04-arm, name: linux-aarch64, cflags: "" }
+          - { os: macos-latest,     name: macos-aarch64, cflags: "" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install V
+        run: |
+          git clone --depth 1 --branch "$V_REF" https://github.com/vlang/v "$HOME/v"
+          make -C "$HOME/v"
+          echo "$HOME/v" >> "$GITHUB_PATH"
+
+      - name: Test before shipping
+        run: v test tests/
+
+      - name: Build
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          v -prod -cc clang -cflags "${{ matrix.cflags }}" \
+            -d radish_version="$VERSION" src -o radish
+
+      - name: Package
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          NAME="radish-v${VERSION}-${{ matrix.name }}"
+          mkdir "$NAME"
+          cp radish README.md LICENSE "$NAME"/
+          tar czf "$NAME.tar.gz" "$NAME"
+          (sha256sum "$NAME.tar.gz" 2>/dev/null || shasum -a 256 "$NAME.tar.gz") > "$NAME.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: radish-${{ matrix.name }}
+          path: radish-v*
+
+  publish:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          gh release create "v$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "radish v$VERSION" \
+            --generate-notes
