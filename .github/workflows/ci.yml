@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  V_REF: master
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install V
+        run: |
+          git clone --depth 1 --branch "$V_REF" https://github.com/vlang/v "$HOME/v"
+          make -C "$HOME/v"
+          echo "$HOME/v" >> "$GITHUB_PATH"
+
+      - name: Install redis (for compat tests)
+        run: sudo apt-get update && sudo apt-get install -y redis-server redis-tools
+
+      - name: Format
+        run: v fmt -verify src tests
+
+      - name: Vet
+        run: v vet src
+
+      - name: Test
+        run: v test tests/
+
+      - name: Build (optimized)
+        run: v -prod -cc clang src -o radish

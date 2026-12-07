@@ -1,0 +1,19 @@
+# Binary
+radish
+
+# AOF files
+*.aof
+
+# Platform-specific
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Release artifacts
+*.tar.gz
+*.zip
+
+# shi
+*.tmp.c
+bre4d/
