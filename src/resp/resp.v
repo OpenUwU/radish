@@ -13,10 +13,12 @@ pub const max_bulk_size = 512 * 1024 * 1024 // 512 MB
 pub const max_array_size = 1_000_000
 pub const max_inline_size = 64 * 1024 // 64 KB
 
+// protocol_error formats a protocol error message
 pub fn protocol_error(msg string) string {
 	return 'Protocol error: ${msg}'
 }
 
+// encode_simple_string encodes a RESP2 simple string
 pub fn encode_simple_string(s string) []u8 {
 	mut buf := []u8{cap: s.len + 3}
 	buf << simple_string_prefix
@@ -25,6 +27,7 @@ pub fn encode_simple_string(s string) []u8 {
 	return buf
 }
 
+// encode_error encodes a RESP2 error
 pub fn encode_error(msg string) []u8 {
 	mut buf := []u8{cap: msg.len + 3}
 	buf << error_prefix
@@ -33,6 +36,7 @@ pub fn encode_error(msg string) []u8 {
 	return buf
 }
 
+// encode_integer encodes a RESP2 integer
 pub fn encode_integer(n i64) []u8 {
 	s := n.str()
 	mut buf := []u8{cap: s.len + 3}
@@ -42,6 +46,7 @@ pub fn encode_integer(n i64) []u8 {
 	return buf
 }
 
+// encode_bulk_string encodes a RESP2 bulk string
 pub fn encode_bulk_string(s string) []u8 {
 	len_str := s.len.str()
 	mut buf := []u8{cap: s.len + len_str.len + 5}
@@ -53,10 +58,12 @@ pub fn encode_bulk_string(s string) []u8 {
 	return buf
 }
 
+// encode_null_bulk encodes a RESP2 null bulk string
 pub fn encode_null_bulk() []u8 {
 	return [bulk_string_prefix, u8(`-`), u8(`1`), u8(`\r`), u8(`\n`)]
 }
 
+// encode_array encodes a RESP2 array of bulk strings
 pub fn encode_array(items []string) []u8 {
 	len_str := items.len.str()
 	mut buf := []u8{cap: 128}
@@ -70,10 +77,12 @@ pub fn encode_array(items []string) []u8 {
 	return buf
 }
 
+// encode_null_array encodes a RESP2 null array
 pub fn encode_null_array() []u8 {
 	return [array_prefix, u8(`-`), u8(`1`), u8(`\r`), u8(`\n`)]
 }
 
+// encode_array_nested encodes a RESP2 nested array
 pub fn encode_array_nested(items [][]u8) []u8 {
 	len_str := items.len.str()
 	mut buf := []u8{cap: 128}
